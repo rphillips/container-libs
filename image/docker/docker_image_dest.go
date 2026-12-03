@@ -748,6 +748,21 @@ func (d *dockerImageDestination) putSignaturesToReferrers(ctx context.Context, s
 	if !d.c.useSigstoreAttachments {
 		return errors.New("writing sigstore attachments is disabled by configuration")
 	}
+	// The artifact type marks every referrer we write as a signature, and appendSignaturesFromReferrers
+	// only reads signature layers back, so other attachments (which the cosign tag reader passes through)
+	// can't be represented faithfully.
+	sigsToWrite := make([]signature.Sigstore, 0, len(signatures))
+	for _, sig := range signatures {
+		if mimeType := sig.UntrustedMIMEType(); mimeType != signature.SigstoreSignatureMIMEType {
+			if !d.c.sigstoreAttachmentsWrite.writesCosignTag() {
+				return fmt.Errorf("sigstore attachment with MIME type %q can't be written as an OCI referrer, only signatures are supported", mimeType)
+			}
+			logrus.Warnf("Not writing sigstore attachment with MIME type %q as an OCI referrer, it is only stored in the cosign tag", mimeType)
+			continue
+		}
+		sigsToWrite = append(sigsToWrite, sig)
+	}
+	signatures = sigsToWrite
 	if len(signatures) == 0 {
 		return nil
 	}

@@ -711,6 +711,7 @@ func TestPutSignaturesWithFormatWriteMode(t *testing.T) {
 	for _, c := range []struct {
 		name                string
 		mode                sigstoreAttachmentsWriteMode
+		mimeType            string // "" means sigMIMEType
 		referrersFail       bool
 		expectErr           bool
 		expectReferrersReqs bool
@@ -749,6 +750,20 @@ func TestPutSignaturesWithFormatWriteMode(t *testing.T) {
 			expectErr:           true,
 			expectReferrersReqs: true,
 			expectCosignTag:     true,
+		},
+		{
+			// Non-signature attachments can't be read back from referrers; they stay in the cosign tag only.
+			name:            "both does not write non-signature attachments as referrers",
+			mode:            sigstoreAttachmentsWriteBoth,
+			mimeType:        "application/vnd.dsse.envelope.v1+json",
+			expectCosignTag: true,
+		},
+		{
+			// With no cosign tag to fall back on, the attachment would be lost, so this is an error.
+			name:      "referrers refuses non-signature attachments",
+			mode:      sigstoreAttachmentsWriteReferrers,
+			mimeType:  "application/vnd.dsse.envelope.v1+json",
+			expectErr: true,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -842,7 +857,11 @@ func TestPutSignaturesWithFormatWriteMode(t *testing.T) {
 				},
 			}
 
-			sig := signature.SigstoreFromComponents(sigMIMEType, sigPayload, map[string]string{
+			mimeType := sigMIMEType
+			if c.mimeType != "" {
+				mimeType = c.mimeType
+			}
+			sig := signature.SigstoreFromComponents(mimeType, sigPayload, map[string]string{
 				"dev.cosignproject.cosign/signature": "dGVzdA==",
 			})
 
